@@ -359,7 +359,7 @@ async function renderProxies(v) {
   try { proxies = proxies || await (await fetch(PROXY_JSON, { cache: "no-store" })).json(); } catch (e) { proxies = null; }
   const list = proxies && proxies.proxies ? proxies.proxies.slice(0, 3) : [];
   if (!list.length) {
-    $("proxy-list").innerHTML = `<div class="op-note" style="padding-top:12px">Список не загрузился. Свежие прокси — в канале @mtpproxytg</div>`;
+    $("proxy-list").innerHTML = `<div class="op-note" style="padding-top:12px">Список прокси не загрузился, попробуйте позже</div>`;
     return;
   }
   $("proxy-upd").textContent = proxies.updated ? "обновлён " + proxies.updated.split(" ")[1] : "";
@@ -498,8 +498,6 @@ $("go").onclick = run;
 document.querySelectorAll("[data-again]").forEach(b => b.onclick = () => { setNet(b.dataset.again); run(); });
 $("to-vpn").onclick = toVpn;
 $("to-sub").onclick = () => { haptic("impactOccurred", "light"); ev("sub"); openTg(subLink()); };
-$("to-mtp").onclick = e => { e.preventDefault(); ev("proxy"); openTg("https://t.me/mtpproxytg"); };
-document.querySelectorAll(".to-mtp").forEach(el => el.onclick = e => { e.preventDefault(); ev("proxy"); openTg("https://t.me/mtpproxytg"); });
 $("to-text").onclick = e => { e.preventDefault(); openTg(`https://t.me/${SELF_BOT}?start=text`); };
 $("share").onclick = () => {
   ev("share");
