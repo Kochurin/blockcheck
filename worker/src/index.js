@@ -43,7 +43,8 @@ async function report(req, env, origin) {
   const slot = Math.floor(Date.now() / 600000);
   const h = await sha(`${env.SALT || "salt"}|${slot}|${ip}`);
   const dup = await env.DB.prepare("INSERT OR IGNORE INTO seen (h, ts) VALUES (?, ?)").bind(h, Date.now()).run();
-  if (!dup.meta.changes) return json({ ok: true, counted: false }, origin);
+  if (!dup.meta.changes) return json({ ok: true, counted: false, op: opName(cf.asOrganization),
+    rc: cf.country === "RU" ? cf.regionCode || null : null }, origin);
 
   // Крым, Севастополь, ДНР, ЛНР, Запорожская и Херсонская области приходят от геобаз с кодами Украины
   // Переводим их в свои коды; сети украинских операторов не трогаем
@@ -57,7 +58,7 @@ async function report(req, env, origin) {
   const wl = localOk && foreignBad >= SERVICES.length * 0.7 ? 1 : 0;
   await env.DB.prepare("INSERT INTO reports (ts, country, region, rc, op, res, wl) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .bind(Date.now(), country, cf.region || null, rc, opName(cf.asOrganization), JSON.stringify(res), wl).run();
-  return json({ ok: true, counted: true, op: opName(cf.asOrganization), region: cf.region || null }, origin);
+  return json({ ok: true, counted: true, op: opName(cf.asOrganization), region: cf.region || null, rc: country === "RU" ? rc : null }, origin);
 }
 
 function group(rows, key, keepSmall = false) {
@@ -88,7 +89,7 @@ async function stats(url, env, origin) {
     origin, 200, { "Cache-Control": "public, max-age=120" });
 }
 
-// ---------- OONI: открытые измерения добровольцев (ooni.org), подтягиваем раз в час ----------
+// ---------- OONI: открытые измерения добровольцев (ooni.org), подтягиваем раз в 6 часов ----------
 const OONI_DOMAINS = {
   "YouTube": ["www.youtube.com"], "Instagram": ["www.instagram.com"], "WhatsApp": ["www.whatsapp.com"],
   "Telegram Web": ["telegram.org"], "Discord": ["discord.com"], "ChatGPT": ["chatgpt.com", "chat.openai.com"],
@@ -110,10 +111,30 @@ async function ooniImport(env) {
     }
   }
   if (!rows.length) return;
-  const stmts = [env.DB.prepare("DELETE FROM ooni")];
-  for (const r of rows) stmts.push(env.DB.prepare("INSERT INTO ooni (svc, asn, n, bad) VALUES (?, ?, ?, ?)").bind(...r));
+  // Пишем только разницу: лимит бесплатного D1 — 100 000 записанных строк в сутки, а полная перезаливка
+  // таблицы (~3000 строк удалить + вставить) раз в час съедала его почти целиком. Чтения дешёвые
+  const fresh = new Map();      // svc|asn -> [svc, asn, n, bad]; у ChatGPT и X два домена, складываем
+  for (const [svc, asn, n, bad] of rows) {
+    const k = `${svc}|${asn}`, f = fresh.get(k);
+    if (f) { f[2] += n; f[3] += bad; } else fresh.set(k, [svc, asn, n, bad]);
+  }
+  const old = new Map();        // svc|asn -> { ids, n, bad }; в старых данных бывают дубли ключа
+  for (const r of (await env.DB.prepare("SELECT rowid AS id, svc, asn, n, bad FROM ooni").all()).results) {
+    const k = `${r.svc}|${r.asn}`, o = old.get(k);
+    if (o) { o.ids.push(r.id); o.n += r.n; o.bad += r.bad; } else old.set(k, { ids: [r.id], n: r.n, bad: r.bad });
+  }
+  const stmts = [];
+  for (const [k, o] of old) {
+    const f = fresh.get(k);
+    if (!f) { for (const id of o.ids) stmts.push(env.DB.prepare("DELETE FROM ooni WHERE rowid = ?").bind(id)); continue; }
+    if (o.ids.length === 1 && o.n === f[2] && o.bad === f[3]) continue;
+    stmts.push(env.DB.prepare("UPDATE ooni SET n = ?, bad = ? WHERE rowid = ?").bind(f[2], f[3], o.ids[0]));
+    for (const id of o.ids.slice(1)) stmts.push(env.DB.prepare("DELETE FROM ooni WHERE rowid = ?").bind(id));
+  }
+  for (const [k, f] of fresh) if (!old.has(k)) stmts.push(env.DB.prepare("INSERT INTO ooni (svc, asn, n, bad) VALUES (?, ?, ?, ?)").bind(...f));
   stmts.push(env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('ooni_updated', ?)").bind(new Date().toISOString()));
-  await env.DB.batch(stmts);
+  for (let i = 0; i < stmts.length; i += 500) await env.DB.batch(stmts.slice(i, i + 500));
+  console.log(`ooni: ${fresh.size} keys, ${stmts.length - 1} writes`);
   // названия сетей (кому принадлежит AS) берём из RIPE, кешируем навсегда
   const { results } = await env.DB.prepare(
     "SELECT o.asn, SUM(o.n) AS t FROM ooni o LEFT JOIN asn a ON a.asn = o.asn WHERE a.asn IS NULL GROUP BY o.asn ORDER BY t DESC LIMIT 25").all();
@@ -148,13 +169,36 @@ async function ooniStats(env) {
   };
 }
 
+// ---------- воронка мини-приложения «Что сломалось»: только счётчики по дням, без пользователей ----------
+const EVENTS = new Set(["open", "check", "vpn", "sub", "share", "story", "proxy", "compare", "home"]);
+
+async function event(req, env, origin) {
+  let body;
+  try { body = await req.json(); } catch { return json({ error: "bad json" }, origin, 400); }
+  const ev = String(body?.ev || "");
+  if (!EVENTS.has(ev)) return json({ error: "bad event" }, origin, 400);
+  const day = new Date().toISOString().slice(0, 10);
+  await env.DB.prepare("INSERT INTO events (day, ev, n) VALUES (?, ?, 1) ON CONFLICT(day, ev) DO UPDATE SET n = n + 1")
+    .bind(day, ev).run();
+  return json({ ok: true }, origin);
+}
+
+async function events(url, env, origin) {
+  const days = Math.min(Math.max(parseInt(url.searchParams.get("days") || "7", 10) || 7, 1), 90);
+  const since = new Date(Date.now() - (days - 1) * 864e5).toISOString().slice(0, 10);
+  const { results } = await env.DB.prepare("SELECT day, ev, n FROM events WHERE day >= ? ORDER BY day").bind(since).all();
+  return json({ days, rows: results }, origin, 200, { "Cache-Control": "no-store" });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), origin = req.headers.get("Origin");
     if (req.method === "OPTIONS") return new Response(null, { headers: cors(origin) });
     if (url.pathname === "/report" && req.method === "POST") return report(req, env, origin);
     if (url.pathname === "/stats" && req.method === "GET") return stats(url, env, origin);
-    return json({ name: "blockmap", endpoints: ["POST /report", "GET /stats?hours=24"] }, origin);
+    if (url.pathname === "/event" && req.method === "POST") return event(req, env, origin);
+    if (url.pathname === "/events" && req.method === "GET") return events(url, env, origin);
+    return json({ name: "blockmap", endpoints: ["POST /report", "GET /stats?hours=24", "POST /event", "GET /events?days=7"] }, origin);
   },
   async scheduled(event, env) {
     if (event.cron !== "17 3 * * *") { await ooniImport(env); return; }

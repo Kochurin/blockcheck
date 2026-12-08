@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Что сломалось</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Цвета берутся из темы Telegram. Свои — только три цвета состояния */
+:root {
+  --bg: var(--tg-theme-secondary-bg-color, #efeff3);
+  --surface: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #ffffff));
+  --text: var(--tg-theme-text-color, #0f1115);
+  --hint: var(--tg-theme-hint-color, #8b8e96);
+  --accent: var(--tg-theme-accent-text-color, var(--tg-theme-link-color, #2a7de1));
+  --btn: var(--tg-theme-button-color, #2a7de1);
+  --btn-text: var(--tg-theme-button-text-color, #ffffff);
+  --line: var(--tg-theme-section-separator-color, rgba(127,127,127,.16));
+  --ok: #2fb35a; --slow: #e09a12; --bad: #e5484d;
+  --idle: color-mix(in srgb, var(--hint) 28%, transparent);
+  --display: "Unbounded", -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --top: var(--tg-content-safe-area-inset-top, 0px);
+  --bottom: var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.tg) { --bg: #0e1013; --surface: #171a1f; --text: #eef0f3; --hint: #7d838d; --accent: #6aa9ff;
+    --btn: #3b82f6; --line: rgba(255,255,255,.07); }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased; }
+body { padding: calc(16px + var(--top)) 16px calc(28px + var(--bottom)); }
+.wrap { max-width: 440px; margin: 0 auto; }
+.screen { display: none; }
+.screen.on { display: block; }
+.screen.on > * { animation: rise .32s var(--ease) both; }
+.screen.on > *:nth-child(2) { animation-delay: .04s; }
+.screen.on > *:nth-child(3) { animation-delay: .08s; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+.hidden { display: none !important; }
+
+.eyebrow { font: 500 12px/1 var(--mono); color: var(--hint); letter-spacing: .02em; display: flex; gap: 8px; align-items: center; }
+.eyebrow i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: inline-block; }
+h1 { font: 800 40px/1.02 var(--display); letter-spacing: -.02em; margin: 14px 0 0; }
+.lead { color: var(--hint); margin: 12px 0 0; max-width: 34ch; }
+
+/* шкала: 21 деление по кругу, каждое — один сервис */
+.dial { position: relative; width: 248px; height: 248px; margin: 26px auto 8px; }
+.dial svg { width: 100%; height: 100%; overflow: visible; }
+.tick { stroke: var(--idle); stroke-width: 7; stroke-linecap: round; transition: stroke .2s var(--ease); }
+.tick.ok { stroke: var(--ok); } .tick.slow { stroke: var(--slow); } .tick.bad { stroke: var(--bad); }
+.tick.local { stroke-width: 4; }
+.dial .core { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.dial .num { font: 700 56px/1 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.dial .of { font: 400 12px/1 var(--mono); color: var(--hint); margin-top: 8px; }
+.dial .glyph { width: 46px; height: 46px; margin: 0 auto; color: var(--text); }
+
+.steps { margin: 22px 0 0; padding: 0; list-style: none; counter-reset: s; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 10px 0;
+  border-top: 1px solid var(--line); }
+.steps li::before { content: "0" counter(s); font: 600 12px/1.9 var(--mono); color: var(--accent); }
+.privacy { font-size: 12.5px; color: var(--hint); margin: 18px 0 0; }
+
+/* журнал замеров */
+.log { background: var(--surface); border-radius: 14px; padding: 12px 14px; margin-top: 18px; height: 254px;
+  overflow: hidden; position: relative; font: 400 12.5px/1.75 var(--mono); }
+.log::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 42px;
+  background: linear-gradient(var(--surface), transparent); }
+.log .l { display: flex; gap: 8px; white-space: nowrap; animation: logIn .18s var(--ease) both; }
+.log .d { color: var(--text); flex: none; }
+.log .lead-dots { flex: 1; border-bottom: 1.5px dotted var(--idle); transform: translateY(-5px); min-width: 12px; }
+.log .ms { color: var(--hint); font-variant-numeric: tabular-nums; }
+.log .st { width: 10.5ch; text-align: right; flex: none; }
+.log .ok { color: var(--ok); } .log .slow { color: var(--slow); } .log .bad { color: var(--bad); }
+@keyframes logIn { from { opacity: 0; transform: translateY(6px); } }
+.progress-label { text-align: center; font: 400 12px/1 var(--mono); color: var(--hint); margin-top: 2px; }
+
+/* вердикт */
+.verdict h1 { font-size: 44px; margin-top: 12px; }
+.verdict .lead { color: var(--text); opacity: .78; }
+.place { display: inline-flex; align-items: center; gap: 6px; margin-top: 16px; padding: 6px 10px; border-radius: 8px;
+  background: var(--surface); font: 500 12.5px/1 var(--mono); }
+.place svg { width: 14px; height: 14px; color: var(--accent); }
+
+/* отпечаток сети: 21 полоска в ряд */
+.print { display: grid; grid-template-columns: repeat(21, 1fr); gap: 3px; margin-top: 22px; height: 34px; }
+.print b { border-radius: 3px; background: var(--idle); transform-origin: bottom; animation: grow .4s var(--ease) both; }
+.print b.ok { background: var(--ok); height: 100%; } .print b.slow { background: var(--slow); height: 100%; }
+.print b.bad { background: var(--bad); height: 100%; }
+.print b.local { opacity: .45; }
+@keyframes grow { from { transform: scaleY(0); } }
+.print-legend { display: flex; gap: 14px; font: 400 11.5px/1 var(--mono); color: var(--hint); margin-top: 9px; }
+.print-legend span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 6px;
+  vertical-align: 0; background: currentColor; }
+.print-legend .ok { color: var(--ok); } .print-legend .slow { color: var(--slow); } .print-legend .bad { color: var(--bad); }
+
+/* предложение: карточка в инверсии темы, без градиентов */
+.offer { margin-top: 26px; background: var(--text); color: var(--bg); border-radius: 20px; padding: 20px 18px 18px; }
+.offer .brand { font: 700 22px/1.1 var(--display); letter-spacing: -.01em; }
+.offer p { margin: 8px 0 0; opacity: .78; font-size: 14.5px; }
+.offer .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 16px 0; border-radius: 12px; overflow: hidden;
+  background: color-mix(in srgb, var(--bg) 18%, transparent); }
+.offer .facts div { background: var(--text); padding: 10px 12px; }
+.offer .facts b { display: block; font: 700 17px/1.2 var(--display); }
+.offer .facts small { font: 400 11.5px/1.3 var(--mono); opacity: .6; }
+.cta { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: 12px;
+  padding: 14px; font: 600 15px/1 -apple-system, "Segoe UI", sans-serif; cursor: pointer;
+  background: var(--bg); color: var(--text); transition: transform .12s var(--ease); }
+.cta:active { transform: scale(.97); }
+.cta svg { width: 16px; height: 16px; }
+
+/* списки как ячейки Telegram */
+.group-title { font: 500 12px/1 var(--mono); color: var(--hint); margin: 28px 4px 8px; display: flex; justify-content: space-between; }
+.cells { background: var(--surface); border-radius: 14px; overflow: hidden; }
+.cell { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 12px; padding: 10px 14px; position: relative; }
+.cell + .cell::before { content: ""; position: absolute; top: 0; left: 60px; right: 0; border-top: 1px solid var(--line); }
+.mono-badge { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
+  font: 600 11.5px/1 var(--mono); letter-spacing: -.02em; background: var(--bg); color: var(--hint); }
+.cell .nm { font-weight: 500; min-width: 0; }
+.cell .nm small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell .nm small { display: block; font: 400 11.5px/1.3 var(--mono); color: var(--hint); font-weight: 400; }
+.state { font: 500 12px/1 var(--mono); display: flex; align-items: center; gap: 6px; }
+.state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.state.ok { color: var(--ok); } .state.slow { color: var(--slow); } .state.bad { color: var(--bad); }
+.cell.bad .mono-badge { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, var(--bg)); }
+.cell.slow .mono-badge { color: var(--slow); background: color-mix(in srgb, var(--slow) 14%, var(--bg)); }
+.expand { width: 100%; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--accent);
+  font: inherit; padding: 12px; cursor: pointer; }
+
+.action { display: grid; grid-template-columns: 34px 1fr 16px; align-items: center; gap: 12px; padding: 12px 14px; width: 100%;
+  border: 0; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; position: relative; }
+.action + .action::before { content: ""; position: absolute; top: 0; left: 60px; right: 0; border-top: 1px solid var(--line); }
+.action .ic { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--btn); color: var(--btn-text); }
+.action .ic svg, .action .chev { width: 18px; height: 18px; }
+.action .chev { color: var(--hint); width: 14px; }
+.action small { display: block; color: var(--hint); font-size: 12.5px; }
+.action:active { background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
+
+.stat-row { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px; }
+.stat-row + .stat-row { border-top: 1px solid var(--line); }
+.stat-row b { font: 700 18px/1 var(--display); font-variant-numeric: tabular-nums; }
+.stat-row span { color: var(--hint); }
+.op-note { padding: 0 14px 12px; color: var(--hint); font-size: 13px; }
+.foot { color: var(--hint); font-size: 12.5px; margin: 22px 4px 0; }
+
+.start-btn { margin-top: 26px; width: 100%; border: 0; border-radius: 12px; padding: 15px; background: var(--btn); color: var(--btn-text);
+  font: 600 16px/1 -apple-system, "Segoe UI", sans-serif; cursor: pointer; transition: transform .12s var(--ease); }
+.start-btn:active { transform: scale(.98); }
+.seg-label { font: 500 12px/1 var(--mono); color: var(--hint); margin: 22px 0 8px; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border-radius: 12px; padding: 3px; gap: 3px; }
+.seg button { border: 0; background: none; color: var(--text); font: 500 14px/1 inherit; font-family: inherit; padding: 10px 4px;
+  border-radius: 9px; cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease); }
+.seg button.on { background: var(--btn); color: var(--btn-text); }
+.link { color: var(--accent); cursor: pointer; }
+.foot a { color: var(--accent); }
+
+.compare { margin-top: 26px; background: var(--surface); border-radius: 18px; padding: 16px; }
+.compare .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.compare .head b { font: 700 26px/1 var(--display); letter-spacing: -.02em; }
+.compare .head span { font: 400 12px/1.3 var(--mono); color: var(--hint); text-align: right; }
+.compare .row { display: grid; grid-template-columns: 74px 1fr 46px; gap: 10px; align-items: center; margin-top: 12px; }
+.compare .row small { font: 500 12px/1.2 var(--mono); color: var(--hint); }
+.compare .row em { font: 600 12px/1 var(--mono); font-style: normal; text-align: right; }
+.compare .print { margin: 0; height: 22px; }
+.compare p { margin: 12px 0 0; font-size: 14px; }
+
+.proxy-btn { border: 0; border-radius: 99px; padding: 7px 12px; background: var(--btn); color: var(--btn-text);
+  font: 600 13px/1 -apple-system, "Segoe UI", sans-serif; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
+.proxy-btn svg { width: 14px; height: 14px; }
+
+.mini-print { display: grid; grid-template-columns: repeat(18, 4px); gap: 2px; height: 16px; }
+.mini-print b { border-radius: 1.5px; background: var(--idle); }
+.mini-print b.ok { background: var(--ok); } .mini-print b.slow { background: var(--slow); } .mini-print b.bad { background: var(--bad); }
+.hist-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 11px 14px; align-items: center; }
+.hist-row + .hist-row { border-top: 1px solid var(--line); }
+.hist-row .t { font: 500 12.5px/1.2 var(--mono); }
+.hist-row .t small { display: block; color: var(--hint); font-weight: 400; margin-top: 3px; }
+.feed-row { display: grid; grid-template-columns: 1fr auto; padding: 11px 14px; gap: 2px 10px; }
+.feed-row + .feed-row { border-top: 1px solid var(--line); }
+.feed-row small { color: var(--hint); font: 400 12px/1.3 var(--mono); grid-column: 1; }
+.feed-row b { font: 700 16px/1 var(--display); grid-row: 1 / span 2; align-self: center; }
+.feed-row b.hot { color: var(--bad); }
+.yt-note { display: block; font: 400 11.5px/1.3 var(--mono); color: var(--slow); }
+.offer .fit { margin-top: 12px; padding: 10px 12px; border-radius: 10px; font: 500 13px/1.35 var(--mono); opacity: 1;
+  background: color-mix(in srgb, var(--bg) 12%, transparent); }
+
+.sheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; align-items: end; z-index: 10;
+  animation: fade .2s var(--ease) both; }
+.sheet-body { background: var(--bg); border-radius: 20px 20px 0 0; padding: 16px 16px calc(16px + var(--bottom)); max-height: 92vh; overflow: auto;
+  animation: rise .25s var(--ease) both; }
+.sheet img { display: block; width: 62%; margin: 0 auto; border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.sheet .foot { text-align: center; }
+@keyframes fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-signal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20v-3M9 20v-7M14 20V9M19 20V4"/><path d="M3 4l18 16" stroke-width="1.8"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-cell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 19v-2M10 19v-6M15 19V9M20 19V5"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19.3" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12.2l2.2 2.2 4.3-4.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8 15l2.5-3 2 2.2L14.5 12 16 15" stroke-linecap="round"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M16.5 14v5M14 16.5h5" stroke-linecap="round"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
+</svg>
+
+<div class="wrap">
+
+  <!-- 1. Старт -->
+  <section class="screen on" id="s-start">
+    <div class="eyebrow"><i></i>диагностика сети · 21 сервис</div>
+    <h1>Что<br>сломалось?</h1>
+    <div class="dial" id="dial0"></div>
+    <ol class="steps">
+      <li>Выключите VPN, иначе откроется всё и проверка ничего не покажет</li>
+      <li>Проверьте на мобильном и на Wi-Fi: картина часто разная</li>
+    </ol>
+    <div class="seg-label">Сейчас я на</div>
+    <div class="seg" id="net">
+      <button data-v="mob">мобильном</button><button data-v="wifi">Wi-Fi</button><button data-v="vpn">с VPN</button>
+    </div>
+    <button class="start-btn" id="go">Проверить</button>
+    <p class="privacy">В общую карту уходит только «открылось или нет» по каждому сервису. Оператора определяет сервер по подключению, IP-адрес не сохраняется</p>
+  </section>
+
+  <!-- 2. Проверка -->
+  <section class="screen" id="s-check">
+    <div class="eyebrow"><i></i><span id="ck-label">замеряю</span></div>
+    <div class="dial" id="dial1"></div>
+    <div class="log" id="log"></div>
+  </section>
+
+  <!-- 3. Итог -->
+  <section class="screen" id="s-result">
+    <div class="verdict">
+      <div class="eyebrow"><i></i>диагноз</div>
+      <h1 id="v-title"></h1>
+      <p class="lead" id="v-text"></p>
+      <div class="place hidden" id="v-place"><svg><use href="#i-pin"/></svg><span></span></div>
+    </div>
+
+    <div>
+      <div class="print" id="print"></div>
+      <div class="print-legend"><span class="ok" id="lg-ok"></span><span class="slow" id="lg-slow"></span><span class="bad" id="lg-bad"></span></div>
+    </div>
+
+    <div class="offer hidden" id="offer">
+      <div class="brand">SkyrimVPN</div>
+      <p id="offer-text"></p>
+      <div class="fit" id="offer-fit"></div>
+      <div class="facts">
+        <div><b>3 дня</b><small>бесплатно</small></div>
+        <div><b>250 ₽</b><small>в месяц, дальше</small></div>
+        <div><b>3</b><small>устройства</small></div>
+        <div><b>∞</b><small>трафик без лимита</small></div>
+      </div>
+      <button class="cta" id="to-vpn">Попробовать бесплатно <svg><use href="#i-arrow"/></svg></button>
+    </div>
+
+    <div class="compare hidden" id="compare"></div>
+
+    <div class="group-title"><span>сервисы</span><span id="cnt"></span></div>
+    <div class="cells" id="res-list"></div>
+
+    <div class="hidden" id="proxy-box">
+      <div class="group-title"><span>прокси для telegram</span><span id="proxy-upd"></span></div>
+      <div class="cells" id="proxy-list"></div>
+      <p class="foot" style="margin-top:8px">Прокси работает только внутри Telegram. Свежие каждый час в <a href="#" id="to-mtp">@mtpproxytg</a></p>
+    </div>
+
+    <div class="group-title"><span>проверить ещё раз</span></div>
+    <div class="cells">
+      <button class="action" data-again="mob"><span class="ic"><svg><use href="#i-cell"/></svg></span>
+        <span>На мобильном интернете<small>Сравню с этой проверкой</small></span><svg class="chev"><use href="#i-chev"/></svg></button>
+      <button class="action" data-again="wifi"><span class="ic"><svg><use href="#i-wifi"/></svg></span>
+        <span>На Wi-Fi<small>Поймём, дело в операторе или в телефоне</small></span><svg class="chev"><use href="#i-chev"/></svg></button>
+      <button class="action" data-again="vpn"><span class="ic"><svg><use href="#i-shield"/></svg></span>
+        <span>С включённым VPN<small>Покажу, что было и что стало</small></span><svg class="chev"><use href="#i-chev"/></svg></button>
+    </div>
+
+    <div class="group-title"><span id="op-title">ваш оператор</span><span>сутки</span></div>
+    <div class="cells" id="op-card"><div class="op-note" style="padding-top:12px">Загружаю сводку…</div></div>
+
+    <div class="hidden" id="feed-box">
+      <div class="group-title"><span>сейчас по россии</span><span>сутки</span></div>
+      <div class="cells" id="feed"></div>
+    </div>
+
+    <div class="hidden" id="hist-box">
+      <div class="group-title"><span>ваши проверки</span><span id="hist-clear" class="link">очистить</span></div>
+      <div class="cells" id="hist"></div>
+    </div>
+
+    <div class="group-title"><span>дальше</span></div>
+    <div class="cells">
+      <button class="action" id="to-sub"><span class="ic"><svg><use href="#i-bell"/></svg></span>
+        <span>Предупреждать о сбоях<small>Напишу, когда у вашего оператора снова проблемы или всё заработало</small></span>
+        <svg class="chev"><use href="#i-chev"/></svg></button>
+      <button class="action" id="story"><span class="ic"><svg><use href="#i-image"/></svg></span>
+        <span>Картинка для сторис<small>Результат проверки одной картинкой</small></span>
+        <svg class="chev"><use href="#i-chev"/></svg></button>
+      <button class="action" id="share"><span class="ic"><svg><use href="#i-share"/></svg></span>
+        <span>Поделиться ботом<small>Пусть друзья проверят у себя</small></span>
+        <svg class="chev"><use href="#i-chev"/></svg></button>
+      <button class="action hidden" id="home"><span class="ic"><svg><use href="#i-home"/></svg></span>
+        <span>На главный экран<small>Проверка в одно касание, без поиска бота</small></span>
+        <svg class="chev"><use href="#i-chev"/></svg></button>
+    </div>
+    <p class="foot">Проверка показывает, открывается ли сервис, а не скорость видео. Если YouTube открывается, а ролики тормозят, это замедление</p>
+    <p class="foot" style="margin-top:8px">Приложение плохо открывается? <a href="#" id="to-text">Ответьте на пару вопросов в чате</a></p>
+  </section>
+
+</div>
+
+<div class="sheet hidden" id="sheet">
+  <div class="sheet-body">
+    <img id="story-img" alt="Картинка с результатом проверки">
+    <p class="foot" id="sheet-hint">Нажмите и удерживайте картинку, чтобы сохранить</p>
+    <button class="start-btn" id="sheet-share" style="margin-top:12px">Отправить</button>
+    <button class="expand" id="sheet-close" style="border:0;background:none">Закрыть</button>
+  </div>
+</div>
+<script>const REGIONS = {"MOW":"Москва","SPE":"Санкт-Петербург","MOS":"Московская область","LEN":"Ленинградская область","AD":"Адыгея","AL":"Республика Алтай","BA":"Башкортостан","BU":"Бурятия","DA":"Дагестан","IN":"Ингушетия","KB":"Кабардино-Балкария","KL":"Калмыкия","KC":"Карачаево-Черкесия","KR":"Карелия","KO":"Коми","ME":"Марий Эл","MO":"Мордовия","SA":"Якутия","SE":"Северная Осетия","TA":"Татарстан","TY":"Тыва","UD":"Удмуртия","KK":"Хакасия","CE":"Чечня","CU":"Чувашия","ALT":"Алтайский край","ZAB":"Забайкальский край","KAM":"Камчатский край","KDA":"Краснодарский край","KYA":"Красноярский край","PER":"Пермский край","PRI":"Приморский край","STA":"Ставропольский край","KHA":"Хабаровский край","AMU":"Амурская область","ARK":"Архангельская область","AST":"Астраханская область","BEL":"Белгородская область","BRY":"Брянская область","VLA":"Владимирская область","VGG":"Волгоградская область","VLG":"Вологодская область","VOR":"Воронежская область","IVA":"Ивановская область","IRK":"Иркутская область","KGD":"Калининградская область","KLU":"Калужская область","KEM":"Кемеровская область","KIR":"Кировская область","KOS":"Костромская область","KGN":"Курганская область","KRS":"Курская область","LIP":"Липецкая область","MAG":"Магаданская область","MUR":"Мурманская область","NIZ":"Нижегородская область","NGR":"Новгородская область","NVS":"Новосибирская область","OMS":"Омская область","ORE":"Оренбургская область","ORL":"Орловская область","PNZ":"Пензенская область","PSK":"Псковская область","ROS":"Ростовская область","RYA":"Рязанская область","SAM":"Самарская область","SAR":"Саратовская область","SAK":"Сахалинская область","SVE":"Свердловская область","SMO":"Смоленская область","TAM":"Тамбовская область","TVE":"Тверская область","TOM":"Томская область","TUL":"Тульская область","TYU":"Тюменская область","ULY":"Ульяновская область","CHE":"Челябинская область","YAR":"Ярославская область","YEV":"Еврейская АО","NEN":"Ненецкий АО","KHM":"Ханты-Мансийский АО","CHU":"Чукотский АО","YAN":"Ямало-Ненецкий АО","CR":"Республика Крым","SEV":"Севастополь","DPR":"ДНР","LPR":"ЛНР","ZAP":"Запорожская область","KHE":"Херсонская область"};</script>
+<script src="app.js"></script>
+</body>
+</html>
