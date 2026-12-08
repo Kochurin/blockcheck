@@ -1,8 +1,12 @@
 // Карта блокировок: принимает анонимные результаты проверки blockcheck и отдаёт сводку
 // Храним только время, страну, регион и оператора (их определяет Cloudflare) и результаты. IP не сохраняется
-const SERVICES = ["YouTube", "Twitch", "Netflix", "Spotify", "SoundCloud", "Instagram", "Facebook", "X (Twitter)",
-  "Reddit", "LinkedIn", "WhatsApp", "Telegram Web", "Discord", "Signal", "ChatGPT", "Gemini", "Google", "Википедия"];
-const LOCAL = ["Яндекс", "ВКонтакте", "Госуслуги"];
+// 09.12.2026: убраны LinkedIn и SoundCloud, добавлены TikTok, Viber, Steam, Pinterest, Zoom и российские Wildberries,
+// Сбер, Авито. Старые клиенты из кэша шлют прежний набор — принимаем любой, где хватает сервисов
+const SERVICES = ["YouTube", "Twitch", "Netflix", "Spotify", "TikTok", "Instagram", "Facebook", "X (Twitter)",
+  "Reddit", "Pinterest", "WhatsApp", "Telegram Web", "Discord", "Signal", "Viber", "Zoom", "Steam", "ChatGPT", "Gemini",
+  "Google", "Википедия"];
+const LOCAL = ["Яндекс", "ВКонтакте", "Госуслуги", "Wildberries", "Сбер", "Авито"];
+const MIN_FOREIGN = 12, MIN_LOCAL = 3;
 const STATES = new Set(["ok", "slow", "bad"]);
 const MIN_GROUP = 3;          // группы меньше этого не показываем: шум и приватность
 const KEEP_DAYS = 30;
@@ -34,9 +38,12 @@ async function report(req, env, origin) {
   const res = {};
   for (const name of SERVICES.concat(LOCAL)) {
     const v = body?.r?.[name];
+    if (v === undefined) continue;
     if (!STATES.has(v)) return json({ error: "bad result" }, origin, 400);
     res[name] = v;
   }
+  if (SERVICES.filter(s => res[s]).length < MIN_FOREIGN || LOCAL.filter(s => res[s]).length < MIN_LOCAL)
+    return json({ error: "bad result" }, origin, 400);
   const cf = req.cf || {};
   // не чаще раза в 10 минут с одного адреса и оператора: храним только солёный хеш, который нельзя развернуть в IP
   const ip = req.headers.get("CF-Connecting-IP") || "";
@@ -53,9 +60,10 @@ async function report(req, env, origin) {
   if (country === "UA" && NEW[rc] && !/kyivstar|vodafone ukr|lifecell|ukrtelecom|volia|datagroup|triolan/i.test(cf.asOrganization || "")) {
     country = "RU"; rc = NEW[rc];
   }
-  const foreignBad = SERVICES.filter(s => res[s] === "bad").length;
-  const localOk = LOCAL.some(s => res[s] !== "bad");
-  const wl = localOk && foreignBad >= SERVICES.length * 0.7 ? 1 : 0;
+  const foreign = SERVICES.filter(s => res[s]);
+  const foreignBad = foreign.filter(s => res[s] === "bad").length;
+  const localOk = LOCAL.some(s => res[s] && res[s] !== "bad");
+  const wl = localOk && foreignBad >= foreign.length * 0.7 ? 1 : 0;
   await env.DB.prepare("INSERT INTO reports (ts, country, region, rc, op, res, wl) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .bind(Date.now(), country, cf.region || null, rc, opName(cf.asOrganization), JSON.stringify(res), wl).run();
   return json({ ok: true, counted: true, op: opName(cf.asOrganization), region: cf.region || null, rc: country === "RU" ? rc : null }, origin);
@@ -66,14 +74,19 @@ function group(rows, key, keepSmall = false) {
   for (const r of rows) {
     const k = r[key] || "Не определено";
     let g = m.get(k);
-    if (!g) m.set(k, g = { name: k, n: 0, wl: 0, bad: Object.fromEntries(SERVICES.map(s => [s, 0])) });
+    if (!g) m.set(k, g = { name: k, n: 0, wl: 0, bad: Object.fromEntries(SERVICES.map(s => [s, 0])),
+      cnt: Object.fromEntries(SERVICES.map(s => [s, 0])) });
     g.n++; g.wl += r.wl;
-    for (const s of SERVICES) if (r.res[s] !== "ok") g.bad[s]++;
+    for (const s of SERVICES) {   // в старых проверках новых сервисов нет: считаем долю только среди тех, где он был
+      if (!r.res[s]) continue;
+      g.cnt[s]++;
+      if (r.res[s] !== "ok") g.bad[s]++;
+    }
   }
   // в маленьких группах отдаём только число проверок, без разбивки: шум и приватность
   return [...m.values()].filter(g => keepSmall || g.n >= MIN_GROUP).map(g => g.n < MIN_GROUP ? { name: g.name, n: g.n } : ({
     name: g.name, n: g.n, wl: Math.round(100 * g.wl / g.n),
-    bad: Object.fromEntries(SERVICES.map(s => [s, Math.round(100 * g.bad[s] / g.n)])),
+    bad: Object.fromEntries(SERVICES.map(s => [s, g.cnt[s] ? Math.round(100 * g.bad[s] / g.cnt[s]) : null])),
   })).sort((a, b) => b.n - a.n);
 }
 

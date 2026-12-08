@@ -10,7 +10,7 @@ const TIMEOUT = 8000, SLOW = 3000;
 // превью ролика YouTube: картинки идут с отдельного сервера, по их скорости видно замедление
 const YT_THUMB = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg";
 
-// Состав и названия совпадают с blockcheck: сервер карты принимает только полный набор
+// Состав и названия совпадают с blockcheck и сервером карты (worker/src/index.js)
 // [имя для сервера, адрес, монограмма, подпись]
 const MAIN = [
   ["YouTube", "https://www.youtube.com/favicon.ico", "YT"],
@@ -22,16 +22,18 @@ const MAIN = [
   ["Discord", "https://discord.com/favicon.ico", "DS"],
 ];
 const EXTRA = [
-  ["Google", "https://www.google.com/favicon.ico", "G"], ["Twitch", "https://www.twitch.tv/favicon.ico", "TW"],
-  ["Netflix", "https://www.netflix.com/favicon.ico", "NF"], ["Spotify", "https://open.spotify.com/favicon.ico", "SP"],
-  ["SoundCloud", "https://soundcloud.com/favicon.ico", "SC"], ["Facebook", "https://www.facebook.com/favicon.ico", "FB"],
+  ["TikTok", "https://www.tiktok.com/favicon.ico", "TT"], ["Google", "https://www.google.com/favicon.ico", "G"],
+  ["Viber", "https://www.viber.com/favicon.ico", "VB"], ["Steam", "https://store.steampowered.com/favicon.ico", "ST"],
+  ["Twitch", "https://www.twitch.tv/favicon.ico", "TW"], ["Netflix", "https://www.netflix.com/favicon.ico", "NF"],
+  ["Spotify", "https://open.spotify.com/favicon.ico", "SP"], ["Facebook", "https://www.facebook.com/favicon.ico", "FB"],
   ["X (Twitter)", "https://x.com/favicon.ico", "X"], ["Reddit", "https://www.reddit.com/favicon.ico", "RD"],
-  ["LinkedIn", "https://www.linkedin.com/favicon.ico", "IN"], ["Signal", "https://signal.org/favicon.ico", "SG"],
-  ["Википедия", "https://ru.wikipedia.org/favicon.ico", "W"],
+  ["Pinterest", "https://www.pinterest.com/favicon.ico", "PN"], ["Zoom", "https://zoom.us/favicon.ico", "ZM"],
+  ["Signal", "https://signal.org/favicon.ico", "SG"], ["Википедия", "https://ru.wikipedia.org/favicon.ico", "W"],
 ];
 const LOCAL = [
   ["Яндекс", "https://ya.ru/favicon.ico", "Я"], ["ВКонтакте", "https://vk.com/favicon.ico", "VK"],
-  ["Госуслуги", "https://www.gosuslugi.ru/favicon.ico", "ГУ"],
+  ["Госуслуги", "https://www.gosuslugi.ru/favicon.ico", "ГУ"], ["Wildberries", "https://www.wildberries.ru/favicon.ico", "WB"],
+  ["Сбер", "https://sber.ru/favicon.ico", "СБ"], ["Авито", "https://www.avito.ru/favicon.ico", "АВ"],
 ];
 const NET = { mob: "мобильный", wifi: "Wi-Fi", vpn: "с VPN", "": "проверка" };
 // оператор с сервера → код для ссылки в бота (в start-параметре можно только латиницу)

@@ -121,7 +121,7 @@ const color = p => {
   const h = 130 - 130 * a;
   return `hsl(${h} 70% ${88 - 18 * a}%)`;
 };
-const cell = p => `<td class="c" style="background:${color(p)}">${p}%</td>`;
+const cell = p => p == null ? `<td class="c"></td>` : `<td class="c" style="background:${color(p)}">${p}%</td>`;
 
 function table(list, label) {
   if (!list.length) return "";
@@ -131,7 +131,7 @@ function table(list, label) {
 }
 
 const regName = c => (window.REGIONS[c] || [c || "Не определено"])[0];
-const avgBad = g => g.bad ? Math.round(SHOW.reduce((s, k) => s + g.bad[k], 0) / SHOW.length) : null;
+const avgBad = g => { if (!g.bad) return null; const v = SHOW.map(k => g.bad[k]).filter(x => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
 let showAll = false;
 function regionTable(list) {
   const by = Object.fromEntries(list.map(g => [g.name, g]));
