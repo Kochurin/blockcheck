@@ -498,7 +498,8 @@ $("go").onclick = run;
 document.querySelectorAll("[data-again]").forEach(b => b.onclick = () => { setNet(b.dataset.again); run(); });
 $("to-vpn").onclick = toVpn;
 $("to-sub").onclick = () => { haptic("impactOccurred", "light"); ev("sub"); openTg(subLink()); };
-$("to-mtp").onclick = e => { e.preventDefault(); openTg("https://t.me/mtpproxytg"); };
+$("to-mtp").onclick = e => { e.preventDefault(); ev("proxy"); openTg("https://t.me/mtpproxytg"); };
+document.querySelectorAll(".to-mtp").forEach(el => el.onclick = e => { e.preventDefault(); ev("proxy"); openTg("https://t.me/mtpproxytg"); });
 $("to-text").onclick = e => { e.preventDefault(); openTg(`https://t.me/${SELF_BOT}?start=text`); };
 $("share").onclick = () => {
   ev("share");
