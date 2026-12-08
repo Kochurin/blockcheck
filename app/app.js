@@ -54,6 +54,27 @@ if (inTg) {
   if (ver("8.0") && /android|ios/.test(tg.platform)) { try { tg.requestFullscreen(); } catch (e) {} }
 }
 
+// тема: auto — цвета Telegram, light/dark — свои. Выбор хранится на устройстве
+const THEME_BG = { light: "#efeff3", dark: "#0e1013" };
+function setTheme(t, save) {
+  if (!THEME_BG[t]) t = "auto";
+  const root = document.documentElement;
+  root.classList.remove("theme-light", "theme-dark");
+  if (t !== "auto") root.classList.add("theme-" + t);
+  try {
+    if (inTg) {
+      tg.setHeaderColor(t === "auto" ? "secondary_bg_color" : THEME_BG[t]);
+      tg.setBackgroundColor(t === "auto" ? "secondary_bg_color" : THEME_BG[t]);
+    }
+  } catch (e) {}
+  document.querySelectorAll("#theme button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  if (save) try { localStorage.setItem("theme", t); } catch (e) {}
+}
+let savedTheme = "auto";
+try { savedTheme = localStorage.getItem("theme") || "auto"; } catch (e) {}
+setTheme(savedTheme, false);
+document.querySelectorAll("#theme button").forEach(b => b.onclick = () => { haptic("selectionChanged"); setTheme(b.dataset.t, true); });
+
 // счётчики воронки: только название события, без пользователя
 function ev(name) {
   try { fetch(API + "/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ev: name }), keepalive: true }).catch(() => {}); } catch (e) {}
