@@ -65,6 +65,14 @@ h1 { font: 800 40px/1.02 var(--display); letter-spacing: -.02em; margin: 14px 0 
 .steps li { counter-increment: s; display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 10px 0;
   border-top: 1px solid var(--line); }
 .steps li::before { content: "0" counter(s); font: 600 12px/1.9 var(--mono); color: var(--accent); }
+.donate-btn { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 16px auto 0;
+  padding: 11px 22px; border: 1px solid rgba(255, 99, 132, .35); border-radius: 99px; cursor: pointer;
+  background: linear-gradient(135deg, rgba(255, 99, 132, .16), rgba(255, 159, 67, .12));
+  color: #ff6b85; font: 600 14px/1 inherit; font-family: inherit; letter-spacing: .1px;
+  box-shadow: 0 4px 16px rgba(255, 99, 132, .12); transition: transform .15s ease, box-shadow .15s ease; }
+.donate-btn svg { width: 17px; height: 17px; fill: rgba(255, 99, 132, .25); }
+.donate-btn:hover { box-shadow: 0 6px 22px rgba(255, 99, 132, .22); }
+.donate-btn:active { transform: scale(.96); }
 .privacy { font-size: 12.5px; color: var(--hint); margin: 18px 0 0; }
 
 /* журнал замеров */
@@ -244,7 +252,7 @@ h1 { font: 800 40px/1.02 var(--display); letter-spacing: -.02em; margin: 14px 0 
       <button data-v="mob">мобильном</button><button data-v="wifi">Wi-Fi</button><button data-v="vpn">с VPN</button>
     </div>
     <button class="start-btn" id="go">Проверить</button>
-    <p class="privacy" style="text-align:center"><a href="#" class="donate-open">Поддержать проект</a></p>
+    <button class="donate-btn donate-open"><svg><use href="#i-heart"/></svg>Поддержать проект</button>
     <p class="privacy">В общую карту уходит только «открылось или нет» по каждому сервису. Оператора определяет сервер по подключению, IP-адрес не сохраняется</p>
   </section>
 
