@@ -170,7 +170,7 @@ async function ooniStats(env) {
 }
 
 // ---------- воронка мини-приложения «Что сломалось»: только счётчики по дням, без пользователей ----------
-const EVENTS = new Set(["open", "check", "vpn", "sub", "share", "story", "proxy", "compare", "home"]);
+const EVENTS = new Set(["open", "check", "vpn", "sub", "share", "story", "proxy", "compare", "home", "donate"]);
 
 async function event(req, env, origin) {
   let body;

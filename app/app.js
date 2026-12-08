@@ -183,6 +183,17 @@ function verdict() {
     text: "Не открываются даже Яндекс и Госуслуги. Это не блокировка, а сбой связи или отключение мобильного интернета. VPN тут не поможет: ему тоже нужен интернет" };
   if (net === "vpn" && !bad.length) return { ...base, cause: "vpn_ok", title: "С VPN<br>всё работает",
     text: "Все сервисы открылись. Если что-то всё равно тормозит, попробуйте другой сервер в той же группе" };
+  if (net === "vpn" && bad.length >= foreign.length * 0.7) return { ...base, cause: "vpn_bad", title: "VPN не<br>пробивает",
+    text: "С включённым VPN не открылось почти ничего, хотя российские сайты работают. Похоже, VPN не подключается: на мобильном с белыми списками обычные серверы не пробиваются, нужны серверы под белые списки" };
+  if (net === "vpn" && bad.length) {
+    const ai = bad.filter(i => AI.includes(i.name)), other = bad.filter(i => !AI.includes(i.name));
+    const gem = ai.some(i => i.name === "Gemini");
+    if (!other.length && ai.length) return { ...base, cause: "vpn_ai", title: gem ? "Gemini<br>узнал VPN" : "ChatGPT<br>узнал VPN",
+      text: (gem ? "Остальное открылось, а Gemini нет. Google узнаёт большинство VPN-серверов и не пускает с них, поэтому для Gemini нужны определённые выделенные серверы. Переключитесь на такой и перезапустите Gemini"
+        : "Остальное открылось, а ChatGPT нет. OpenAI не пускает с части VPN-серверов: смените сервер или страну и перезапустите ChatGPT") };
+    return { ...base, cause: "vpn_part", title: `${bad.length} из ${foreign.length}<br>${pl(bad.length, "не открылся", "не открылись")}`,
+      text: `С VPN ${pl(bad.length, "не открылся", "не открылись")} ${list(bad.map(i => i.title))}. Смените сервер в той же группе. Если не помогло, напишите в поддержку SkyrimVPN` + (gem && net !== "mob" ? ". Для Gemini используйте выделенные серверы, обычные Google узнаёт" : "") };
+  }
   if (bad.length >= foreign.length * 0.7) return { ...base, cause: "whitelist", title: "Белые<br>списки",
     text: "Российские сайты открываются, а почти всё остальное нет. Оператор пропускает трафик только к разрешённым сайтам, и обычный VPN тоже часто не подключается" };
   if (!bad.length && !slow.length) {
@@ -192,10 +203,35 @@ function verdict() {
         ? "Сайты открываются, но превью YouTube грузится медленно. Похоже на замедление: ролики будут тормозить"
         : "Если VPN был включён, выключите его и проверьте снова. Если YouTube всё равно тормозит, это замедление видеопотока" };
   }
-  const names = bad.concat(slow).map(i => i.title);
-  return { ...base, cause: "partial", title: `${names.length} из ${foreign.length}<br>не работают`,
-    text: `Не открываются ${names.slice(0, 5).join(", ")}${names.length > 5 ? " и ещё " + (names.length - 5) : ""}. Это блокировки и ограничения сервисов в России, перезагрузка телефона тут не поможет` };
+  const all = bad.concat(slow);
+  const ai = all.filter(i => COMPANY.includes(i.name)), other = all.filter(i => !COMPANY.includes(i.name));
+  const gem = ai.some(i => i.name === "Gemini"), gpt = ai.some(i => i.name === "ChatGPT");
+  const gone = ai.filter(i => GONE.includes(i.name)).map(i => i.title);
+  const aiParts = [];
+  // на мобильном с белыми списками серверы под Gemini не советуем — там работает только «Мобильный | АВТО»
+  if (gem && net === "mob") aiParts.push(`${gpt ? "ChatGPT и Gemini" : "Gemini"} Россия не блокирует: ${gpt ? "OpenAI и Google сами закрыли" : "Google сам закрыл"} доступ из России. Нужен VPN с зарубежным сервером`);
+  else if (gem && gpt) aiParts.push("ChatGPT и Gemini Россия не блокирует: OpenAI и Google сами закрыли доступ из России. Нужен VPN с зарубежным сервером, а для Gemini — определённые выделенные серверы: обычные VPN-серверы Google узнаёт и не пускает");
+  else if (gem) aiParts.push("Gemini Россия не блокирует: Google сам не пускает из России. Нужен VPN, причём не любой — обычные VPN-серверы Google узнаёт, поэтому для Gemini нужны определённые выделенные серверы");
+  else if (gpt) aiParts.push("ChatGPT Россия не блокирует: OpenAI сама закрыла доступ из России. Поможет VPN с зарубежным сервером");
+  if (gone.length) aiParts.push(`${gone.join(" и ")} ${pl(gone.length, "ушёл", "ушли")} из России сами в 2022 году, нужен VPN с зарубежным сервером`);
+  const aiText = aiParts.join(". ");
+  if (!other.length && !gem && !gpt) return { ...base, cause: "ai", title: `${gone.join(", ")}<br>${pl(gone.length, "ушёл", "ушли")} сам${gone.length > 1 ? "и" : ""}`,
+    text: `Всё остальное открылось. ${aiText}` };
+  if (!other.length) return { ...base, cause: "ai", title: gem && gpt ? "Нейросети<br>не пускают" : gem ? "Gemini<br>не пускает" : "ChatGPT<br>не пускает",
+    text: `Всё остальное открылось. ${aiText}` };
+  const names = other.map(i => i.title);
+  return { ...base, cause: "partial", title: `${all.length} из ${foreign.length}<br>${pl(all.length, "не работает", "не работают")}`,
+    text: `${pl(names.length, "Не открывается", "Не открываются")} ${list(names)}. Это блокировки и ограничения в России, перезагрузка телефона тут не поможет` + (ai.length ? `. ${aiText}` : "") };
 }
+
+// нейросети не блокирует Россия — их закрыли сами компании, и проверка сайта не видит «недоступно в вашей стране»
+const AI = ["ChatGPT", "Gemini"];
+// закрыли доступ сами компании, а не Роскомнадзор
+const GONE = ["Netflix", "Spotify"];
+const COMPANY = AI.concat(GONE);
+// 1 открылся / 2 открылись; 11 — «открылись»
+const pl = (n, one, many) => (n % 10 === 1 && n % 100 !== 11 ? one : many);
+const list = names => names.slice(0, 5).join(", ") + (names.length > 5 ? " и ещё " + (names.length - 5) : "");
 
 // метка для главного бота: по ней видно, какой диагноз лучше доходит до оплаты
 function diagTag(v) {
@@ -203,18 +239,29 @@ function diagTag(v) {
   const bad = v.bad.concat(v.slow);
   if (bad.includes("YouTube")) return "diag_yt";
   if (bad.includes("ChatGPT") || bad.includes("Gemini")) return "diag_ai";
-  if (v.cause === "partial") return "diag_part";
+  if (v.cause === "vpn_bad") return "diag_wl";
+  if (v.cause === "partial" || v.cause === "vpn_part" || v.cause === "vpn_bad") return "diag_part";
   return "diag_ok";
 }
 
 // какая группа серверов SkyrimVPN подойдёт (названия групп — из досье)
 function offerFor(v) {
   const bad = v.bad.concat(v.slow);
+  const gem = bad.includes("Gemini");
+  if (v.cause === "vpn_ai" && gem)
+    return { text: "Для Gemini в SkyrimVPN есть выделенные серверы. Если у вас другой VPN, попробуйте 3 дня бесплатно",
+      fit: "Для Gemini: «Gemini | АВТО»" };
+  if (v.cause === "vpn_bad" || v.cause === "vpn_part")
+    return { text: "Если это не SkyrimVPN: у нас есть серверы под белые списки на мобильном. 3 дня бесплатно",
+      fit: "На мобильном: «Мобильный | АВТО»" };
   if (v.cause === "whitelist" || net === "mob")
     return { text: "Работает и на белых списках: для мобильного интернета есть отдельная группа серверов. Бот сам предложит пробный период при первом запуске",
       fit: "Вам подойдёт: «Мобильный | АВТО»" };
-  if (bad.includes("Gemini"))
-    return { text: "Откроет всё, что сейчас не открылось, включая нейросети Google", fit: "Для Gemini: «Gemini | АВТО»" };
+  if (gem)
+    return { text: "Для Gemini в SkyrimVPN есть выделенные серверы, которые Google пускает. Бот сам предложит пробный период при первом запуске",
+      fit: "Для Gemini: «Gemini | АВТО»" };
+  if (bad.includes("ChatGPT") && v.cause === "ai")
+    return { text: "ChatGPT откроется через любой зарубежный сервер. Бот сам предложит пробный период при первом запуске", fit: "Дома подойдёт: «Быстрый | АВТО»" };
   if (bad.includes("YouTube"))
     return { text: "Откроет всё, что сейчас не открылось. Для YouTube есть сервер в Москве, через который ролики идут без рекламы",
       fit: "Для YouTube: «Москва [YouTube Без рекламы]»" };
@@ -231,7 +278,9 @@ async function report() {
 
 function cellHtml(it) {
   const yt = it.name === "YouTube" && ytThumb !== null && it.state === "ok" && ytThumb > 2500
-    ? `<span class="yt-note">превью роликов: ${(ytThumb / 1000).toFixed(1)} с, похоже на замедление</span>` : "";
+    ? `<span class="yt-note">превью роликов: ${(ytThumb / 1000).toFixed(1)} с, похоже на замедление</span>`
+    : AI.includes(it.name) && it.state === "ok" && net !== "vpn"
+    ? `<span class="yt-note">сайт открылся, но без VPN ${it.name} всё равно пишет «недоступно в вашей стране»</span>` : "";
   return `<div class="cell ${it.state}"><div class="mono-badge">${it.mono}</div>
     <div class="nm">${it.title}<small>${it.host}${it.ms !== null ? " · " + it.ms + " мс" : ""}</small>${yt}</div>
     <div class="state ${it.state}">${WORD[it.state]}</div></div>`;
@@ -249,9 +298,9 @@ function renderResult(rep) {
 
   const locals = items.filter(i => i.group === "local").map(i => `<b class="${i.state} local"></b>`).join("");
   $("print").innerHTML = printHtml(v.states, locals);
-  $("lg-ok").textContent = `${v.ok} открылись`; $("lg-slow").textContent = `${v.slow.length} медленно`; $("lg-bad").textContent = `${v.bad.length} нет`;
+  $("lg-ok").textContent = `${v.ok} ${pl(v.ok, "открылся", "открылись")}`; $("lg-slow").textContent = `${v.slow.length} медленно`; $("lg-bad").textContent = `${v.bad.length} нет`;
 
-  const showOffer = v.cause === "whitelist" || v.cause === "partial" || (v.cause === "ok" && ytThumb > 2500);
+  const showOffer = ["whitelist", "partial", "ai", "vpn_ai", "vpn_bad", "vpn_part"].includes(v.cause) || (v.cause === "ok" && ytThumb > 2500);
   $("offer").classList.toggle("hidden", !showOffer);
   const o = offerFor(v);
   $("offer-text").textContent = o.text; $("offer-fit").textContent = o.fit;
@@ -262,7 +311,7 @@ function renderResult(rep) {
   const order = { bad: 0, slow: 1, ok: 2 };
   const main = items.filter(i => i.group === "main").sort((a, b) => order[a.state] - order[b.state]);
   const rest = items.filter(i => i.group !== "main").sort((a, b) => order[a.state] - order[b.state]);
-  $("cnt").textContent = `${v.ok} из ${v.total} работают`;
+  $("cnt").textContent = `${v.ok} из ${v.total} ${pl(v.ok, "работает", "работают")}`;
   $("res-list").innerHTML = main.map(cellHtml).join("")
     + `<div id="rest" class="hidden">${rest.map(cellHtml).join("")}</div>`
     + `<button class="expand" id="more">Ещё ${rest.length}, включая российские сайты</button>`;
@@ -403,7 +452,7 @@ async function storyCanvas() {
   });
   x.fillStyle = "#eef0f3"; x.textAlign = "center";
   x.font = `700 200px ${DISP}`; x.fillText(String(v.ok), cx, cy + 66);
-  x.fillStyle = "#7d838d"; x.font = `400 40px ${MONO}`; x.fillText(`из ${v.total} открылись`, cx, cy + 140);
+  x.fillStyle = "#7d838d"; x.font = `400 40px ${MONO}`; x.fillText(`из ${v.total} ${pl(v.ok, "открылся", "открылись")}`, cx, cy + 140);
   // заголовок
   x.textAlign = "left";
   x.fillStyle = "#7d838d"; x.font = `500 38px ${MONO}`; x.fillText("мой интернет сейчас", 90, 170);
@@ -468,3 +517,34 @@ if (inTg) {
   tg.MainButton.onClick(() => (result && !running ? toVpn() : run()));
   $("go").classList.add("hidden");
 }
+
+
+// ---------- поддержать проект: кошельки владельца, адреса менять только по его слову ----------
+const WALLETS = [
+  ["BTC", "Bitcoin", "1DBaYqerTuZBmzaHjLKvmo8FY9uwJWHuAW"],
+  ["ERC20", "Ethereum, USDT/USDC", "0x6abc6b08e5ca1170c9af2dc2238582c8a50027ce"],
+  ["BEP20", "BNB Smart Chain", "0x6abc6b08e5ca1170c9af2dc2238582c8a50027ce"],
+  ["TRC20", "Tron, USDT", "TDy8ToDuZ7np2oGWWhLTTDbH6MhVGAsiuS"],
+  ["TON", "Toncoin", "UQC5F8cLIvNOGDJkeA8eZDHtmuVm2U2Vcd7322xCuM0bI7Mr"],
+];
+$("wallets").innerHTML = WALLETS.map(([n, d, a]) =>
+  `<button class="wallet" data-a="${a}"><b>${n}<small>${d}</small></b><span class="cp">копировать</span><code>${a}</code></button>`).join("");
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+  const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+  ta.remove(); return ok;
+}
+document.querySelectorAll(".wallet").forEach(b => b.onclick = async () => {
+  const ok = await copyText(b.dataset.a);
+  haptic("notificationOccurred", ok ? "success" : "error");
+  document.querySelectorAll(".wallet").forEach(x => { x.classList.remove("copied"); x.querySelector(".cp").textContent = "копировать"; });
+  b.classList.toggle("copied", ok); b.querySelector(".cp").textContent = ok ? "скопировано" : "выделите адрес";
+});
+document.querySelectorAll(".donate-open").forEach(el => el.onclick = e => {
+  e.preventDefault(); haptic("impactOccurred", "light"); ev("donate");
+  $("donate").classList.remove("hidden");
+});
+$("donate-close").onclick = () => $("donate").classList.add("hidden");
+$("donate").onclick = e => { if (e.target.id === "donate") $("donate").classList.add("hidden"); };
