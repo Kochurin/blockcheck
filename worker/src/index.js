@@ -45,9 +45,9 @@ async function report(req, env, origin) {
   if (SERVICES.filter(s => res[s]).length < MIN_FOREIGN || LOCAL.filter(s => res[s]).length < MIN_LOCAL)
     return json({ error: "bad result" }, origin, 400);
   const cf = req.cf || {};
-  // не чаще раза в 10 минут с одного адреса и оператора: храним только солёный хеш, который нельзя развернуть в IP
+  // не чаще раза в час с одного адреса: один человек не может раскрасить карту. Храним только солёный хеш, который нельзя развернуть в IP
   const ip = req.headers.get("CF-Connecting-IP") || "";
-  const slot = Math.floor(Date.now() / 600000);
+  const slot = Math.floor(Date.now() / 3600000);
   const h = await sha(`${env.SALT || "salt"}|${slot}|${ip}`);
   const dup = await env.DB.prepare("INSERT OR IGNORE INTO seen (h, ts) VALUES (?, ?)").bind(h, Date.now()).run();
   if (!dup.meta.changes) return json({ ok: true, counted: false, op: opName(cf.asOrganization),

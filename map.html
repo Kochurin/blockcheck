@@ -40,7 +40,7 @@ th{font-weight:700;color:var(--muted);font-size:12px;text-align:center;padding:6
 th.n{text-align:left}
 td{text-align:center;padding:9px 6px;border-radius:8px;font-weight:700;white-space:nowrap}
 td.n{text-align:left;font-weight:600;background:transparent;padding-left:10px}
-td.c{font-variant-numeric:tabular-nums}
+td.c{font-variant-numeric:tabular-nums}.low{color:#b86e00;font-weight:500;font-size:11px}
 .empty{background:var(--card);border-radius:18px;padding:22px;font-size:16px;line-height:1.55;color:#444}
 .empty a{color:var(--ink);font-weight:700}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted);margin-top:10px}
@@ -102,7 +102,7 @@ footer a{color:var(--ink)}footer b{color:var(--ink)}
 
   <footer>
     <b>Сеть есть. Интернет тоже</b> · <a href="./">Проверить себя</a> · <a href="https://kochurin.github.io/whitelist-guide/">Гайд по белым спискам</a> · Код открыт: <a href="https://github.com/Kochurin/blockcheck">github.com/Kochurin/blockcheck</a><br>
-    Группы, где меньше 3 проверок, не показываются. Данные старше 30 дней удаляются
+    Группы, где меньше 3 проверок, не показываются, а где меньше 10 — помечены «мало данных». Один адрес засчитывается не чаще раза в час. Данные старше 30 дней удаляются
   </footer>
 </main></div>
 
@@ -110,6 +110,7 @@ footer a{color:var(--ink)}footer b{color:var(--ink)}
 <script src="https://cdn.jsdelivr.net/npm/globe.gl@2.45.3/dist/globe.gl.min.js"></script>
 <script>
 const API = "https://blockmap.kochurin9315.workers.dev";
+const LOW_N = 10;   // меньше проверок — цифры могут быть случайными
 const SHOW = ["YouTube", "Instagram", "WhatsApp", "Telegram Web", "Discord", "ChatGPT", "X (Twitter)", "Facebook", "Google"];
 const $ = id => document.getElementById(id);
 let hours = 24;
@@ -121,12 +122,13 @@ const color = p => {
   const h = 130 - 130 * a;
   return `hsl(${h} 70% ${88 - 18 * a}%)`;
 };
+const nCell = n => `<td class="c">${n}${n < LOW_N ? `<br><small class="low">мало данных</small>` : ""}</td>`;
 const cell = p => p == null ? `<td class="c"></td>` : `<td class="c" style="background:${color(p)}">${p}%</td>`;
 
 function table(list, label) {
   if (!list.length) return "";
   const head = `<tr><th class="n">${label}</th><th>Проверок</th><th>Белые списки</th>${SHOW.map(s => `<th>${s}</th>`).join("")}</tr>`;
-  const rows = list.map(g => `<tr><td class="n">${g.name}</td><td class="c">${g.n}</td>${cell(g.wl)}${SHOW.map(s => cell(g.bad[s])).join("")}</tr>`).join("");
+  const rows = list.map(g => `<tr><td class="n">${g.name}</td>${nCell(g.n)}${cell(g.wl)}${SHOW.map(s => cell(g.bad[s])).join("")}</tr>`).join("");
   return `<div class="tbl"><table>${head}${rows}</table></div>`;
 }
 
@@ -141,7 +143,7 @@ function regionTable(list) {
   const visible = showAll ? rows : rows.filter(g => g.n > 0);
   const head = `<tr><th class="n">Регион</th><th>Проверок</th><th>Белые списки</th>${SHOW.map(s => `<th>${s}</th>`).join("")}</tr>`;
   const body = visible.map(g => g.bad
-    ? `<tr><td class="n">${regName(g.name)}</td><td class="c">${g.n}</td>${cell(g.wl)}${SHOW.map(s => cell(g.bad[s])).join("")}</tr>`
+    ? `<tr><td class="n">${regName(g.name)}</td>${nCell(g.n)}${cell(g.wl)}${SHOW.map(s => cell(g.bad[s])).join("")}</tr>`
     : `<tr class="nodata"><td class="n">${regName(g.name)}</td><td class="c">${g.n}</td><td colspan="${SHOW.length + 1}">${g.n ? "мало проверок" : "нет проверок"}</td></tr>`).join("");
   const btn = `<button class="more" onclick="showAll=!showAll;load()">${showAll ? "Скрыть регионы без проверок" : `Показать все ${rows.length} регионов`}</button>`;
   return (visible.length ? `<div class="tbl"><table>${head}${body}</table></div>` : `<div class="empty">Пока ни в одном регионе нет проверок</div>`) + btn;

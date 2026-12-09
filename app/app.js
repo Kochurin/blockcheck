@@ -9,6 +9,14 @@ const MAP_URL = "https://kochurin.github.io/blockcheck/map.html";
 const TIMEOUT = 8000, SLOW = 3000;
 // превью ролика YouTube: картинки идут с отдельного сервера, по их скорости видно замедление
 const YT_THUMB = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg";
+// настоящие картинки (30–90 КБ) с серверов сервисов: по времени загрузки видно замедление, а сам факт загрузки
+// картинки доказывает, что отдалось содержимое, а не заглушка оператора. Адреса проверены 09.12.2026, все отдают 200
+const SPEED = [
+  ["YouTube", YT_THUMB],
+  ["Telegram Web", "https://telegram.org/img/tl_card_wecandoit.png"],
+  ["Instagram", "https://www.instagram.com/static/images/ico/favicon-192.png/68d99ba29cc8.png"],
+];
+const SLOW_IMG = 2500;
 
 // Состав и названия совпадают с blockcheck и сервером карты (worker/src/index.js)
 // [имя для сервера, адрес, монограмма, подпись]
@@ -37,6 +45,7 @@ const LOCAL = [
 ];
 const NET = { mob: "мобильный", wifi: "Wi-Fi", vpn: "с VPN", "": "проверка" };
 // оператор с сервера → код для ссылки в бота (в start-параметре можно только латиницу)
+const LOW_N = 10;   // меньше проверок у оператора — цифры могут быть случайными
 const OP_CODE = { "МТС": "mts", "Билайн": "beeline", "МегаФон": "megafon", "Т2": "t2", "Yota": "yota",
   "Ростелеком": "rt", "Дом.ру": "domru", "МГТС": "mgts" };
 
@@ -141,6 +150,15 @@ async function probe(url) {
     return performance.now() - t0;
   } catch (e) { return null; } finally { clearTimeout(timer); }
 }
+function probeImg(url) {
+  return new Promise(res => {
+    const im = new Image(), t0 = performance.now();
+    const timer = setTimeout(() => { im.src = ""; res(null); }, TIMEOUT);
+    im.onload = () => { clearTimeout(timer); res(Math.round(performance.now() - t0)); };
+    im.onerror = () => { clearTimeout(timer); res(null); };
+    im.src = url + (url.includes("?") ? "&" : "?") + "_=" + Date.now();
+  });
+}
 async function check(it) {
   let best = await probe(it.url);
   if (best === null || best > SLOW) {
@@ -153,12 +171,14 @@ async function check(it) {
 }
 const WORD = { ok: "открылся", slow: "медленно", bad: "нет ответа" };
 
-let items = [], result = null, running = false, prev = null, ytThumb = null;
+let items = [], result = null, running = false, prev = null, speed = {};
 
 async function run() {
   if (running) return;
   running = true;
-  if (result) prev = result;          // прошлая проверка этой сессии — для сравнения
+  // прошлая проверка: из этой сессии, а при первом запуске — из сохранённой истории (она живёт в облаке Telegram)
+  if (result) prev = result;
+  else if (history.length) prev = { ...history[0], states: history[0].st };
   result = null;
   haptic("impactOccurred", "medium");
   ev("check");
@@ -169,7 +189,8 @@ async function run() {
   $("ck-label").textContent = net ? `замеряю · ${NET[net]}` : "замеряю";
   show("s-check");
   let done = 0;
-  const thumb = probe(YT_THUMB).then(ms => { ytThumb = ms === null ? null : Math.round(ms); });
+  speed = {};
+  const thumb = Promise.all(SPEED.map(([n, u]) => probeImg(u).then(ms => { speed[n] = ms; })));
   await Promise.all(items.map((it, i) => check(it).then(() => {
     done++;
     $("ck-num").textContent = done;
@@ -220,10 +241,10 @@ function verdict() {
   if (bad.length >= foreign.length * 0.7) return { ...base, cause: "whitelist", title: "Белые<br>списки",
     text: "Российские сайты открываются, а почти всё остальное нет. Оператор пропускает трафик только к разрешённым сайтам, и обычный VPN тоже часто не подключается" };
   if (!bad.length && !slow.length) {
-    const ytSlow = ytThumb === null || ytThumb > 2500;
-    return { ...base, cause: "ok", title: "Всё<br>открывается",
-      text: ytSlow
-        ? "Сайты открываются, но превью YouTube грузится медленно. Похоже на замедление: ролики будут тормозить"
+    const sl = slowImgs();
+    return { ...base, cause: "ok", title: sl.length ? "Открывается,<br>но медленно" : "Всё<br>открывается",
+      text: sl.length
+        ? `Сайты открываются, но картинки ${list(sl.map(n => n === "Telegram Web" ? "Telegram" : n))} грузятся медленно (больше ${SLOW_IMG / 1000} с). Похоже на замедление: фото, видео и ролики будут тормозить`
         : "Если VPN был включён, выключите его и проверьте снова. Если YouTube всё равно тормозит, это замедление видеопотока" };
   }
   const all = bad.concat(slow);
@@ -246,6 +267,9 @@ function verdict() {
   return { ...base, cause: "partial", title: `${all.length} из ${foreign.length}<br>${pl(all.length, "не работает", "не работают")}`,
     text: `${pl(names.length, "Не открывается", "Не открываются")} ${list(names)}. Это блокировки и ограничения в России, перезагрузка телефона тут не поможет` + (ai.length ? `. ${aiText}` : "") };
 }
+
+// сервисы, где открылся сайт, но картинка с их сервера грузится слишком долго
+const slowImgs = () => SPEED.map(s => s[0]).filter(n => speed[n] != null && speed[n] > SLOW_IMG);
 
 // нейросети не блокирует Россия — их закрыли сами компании, и проверка сайта не видит «недоступно в вашей стране»
 const AI = ["ChatGPT", "Gemini"];
@@ -300,8 +324,9 @@ async function report() {
 }
 
 function cellHtml(it) {
-  const yt = it.name === "YouTube" && ytThumb !== null && it.state === "ok" && ytThumb > 2500
-    ? `<span class="yt-note">превью роликов: ${(ytThumb / 1000).toFixed(1)} с, похоже на замедление</span>`
+  const sp = speed[it.name];
+  const yt = sp != null && it.state === "ok" && sp > SLOW_IMG
+    ? `<span class="yt-note">картинка грузится ${(sp / 1000).toFixed(1)} с, похоже на замедление</span>`
     : AI.includes(it.name) && it.state === "ok" && net !== "vpn"
     ? `<span class="yt-note">сайт открылся, но без VPN ${it.name} всё равно пишет «недоступно в вашей стране»</span>` : "";
   return `<div class="cell ${it.state}"><div class="mono-badge">${it.mono}</div>
@@ -323,7 +348,7 @@ function renderResult(rep) {
   $("print").innerHTML = printHtml(v.states, locals);
   $("lg-ok").textContent = `${v.ok} ${pl(v.ok, "открылся", "открылись")}`; $("lg-slow").textContent = `${v.slow.length} медленно`; $("lg-bad").textContent = `${v.bad.length} нет`;
 
-  const showOffer = ["whitelist", "partial", "ai", "vpn_ai", "vpn_bad", "vpn_part"].includes(v.cause) || (v.cause === "ok" && ytThumb > 2500);
+  const showOffer = ["whitelist", "partial", "ai", "vpn_ai", "vpn_bad", "vpn_part"].includes(v.cause) || (v.cause === "ok" && slowImgs().length > 0);
   $("offer").classList.toggle("hidden", !showOffer);
   const o = offerFor(v);
   $("offer-text").textContent = o.text; $("offer-fit").textContent = o.fit;
@@ -352,8 +377,10 @@ function renderResult(rep) {
 // ---------- сравнение с прошлой проверкой ----------
 function renderCompare() {
   const box = $("compare"), a = prev, b = result;
-  if (!a || !b) { box.classList.add("hidden"); return; }
+  // историю нельзя сравнивать, если набор сервисов с тех пор изменился
+  if (!a || !b || !a.states || a.states.length !== b.states.length) { box.classList.add("hidden"); return; }
   ev("compare");
+  const when = a.ts ? new Date(a.ts).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
   const la = NET[a.net] || "до", lb = NET[b.net] || "сейчас";
   const diff = b.ok - a.ok;
   let note;
@@ -362,7 +389,7 @@ function renderCompare() {
   else if (a.net === "mob" && b.net === "wifi" && diff > 0) note = "По Wi-Fi открывается больше, чем на мобильном. Ограничения у мобильного оператора, телефон в порядке";
   else if (diff === 0) note = "Картина та же. Если сеть меняли, ограничения одинаковые на обеих";
   else note = diff > 0 ? `Открылось на ${diff} больше, чем в прошлый раз` : `Открылось на ${-diff} меньше, чем в прошлый раз`;
-  box.innerHTML = `<div class="head"><b>${a.ok} → ${b.ok}</b><span>из ${b.total} сервисов<br>${la} → ${lb}</span></div>
+  box.innerHTML = `<div class="head"><b>${a.ok} → ${b.ok}</b><span>из ${b.total} сервисов<br>${la} → ${lb}${when ? `<br>прошлая: ${when}` : ""}</span></div>
     <div class="row"><small>${la}</small><div class="print">${printHtml(a.states)}</div><em>${a.ok}</em></div>
     <div class="row"><small>${lb}</small><div class="print">${printHtml(b.states)}</div><em>${b.ok}</em></div>
     <p>${note}</p>`;
@@ -408,6 +435,7 @@ async function loadOperator(op) {
   const oo = s && s.ooni && (s.ooni.operators || []).find(o => o.name === op);
   let html = "";
   if (g && g.bad) {
+    if (g.n < LOW_N) html += `<div class="op-note">Мало данных: всего ${g.n} ${pl(g.n, "проверка", "проверок")} за сутки, цифры ниже могут быть случайными</div>`;
     const top = Object.entries(g.bad).sort((a, b) => b[1] - a[1])[0];
     html += `<div class="stat-row"><span>Проверок за сутки</span><b>${g.n}</b></div>
       <div class="stat-row"><span>Похоже на белые списки</span><b>${g.wl}%</b></div>
@@ -431,8 +459,8 @@ function renderFeed(s) {
   if (!ops || !ops.length) return;
   $("feed").innerHTML = ops.map(o => {
     const top = Object.entries(o.bad).sort((a, b) => b[1] - a[1])[0];
-    return `<div class="feed-row"><span>${o.name}</span><b class="${o.wl >= 50 ? "hot" : ""}">${o.wl}%</b>
-      <small>${o.n} проверок · хуже всего ${top[0]}</small></div>`;
+    return `<div class="feed-row"><span>${o.name}</span><b class="${o.wl >= 50 && o.n >= LOW_N ? "hot" : ""}">${o.wl}%</b>
+      <small>${o.n} проверок${o.n < LOW_N ? " · мало данных" : ""} · хуже всего ${top[0]}</small></div>`;
   }).join("") + `<button class="expand" onclick="openLink('${MAP_URL}')">Карта блокировок по регионам</button>`;
 }
 window.openLink = url => { try { inTg ? tg.openLink(url) : window.open(url, "_blank"); } catch (e) {} };
