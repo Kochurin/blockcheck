@@ -9,12 +9,11 @@ const MAP_URL = "https://kochurin.github.io/blockcheck/map.html";
 const TIMEOUT = 8000, SLOW = 3000;
 // превью ролика YouTube: картинки идут с отдельного сервера, по их скорости видно замедление
 const YT_THUMB = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg";
-// настоящие картинки (30–90 КБ) с серверов сервисов: по времени загрузки видно замедление, а сам факт загрузки
+// настоящие картинки (30–85 КБ) с серверов сервисов: по времени загрузки видно замедление, а сам факт загрузки
 // картинки доказывает, что отдалось содержимое, а не заглушка оператора. Адреса проверены 09.12.2026, все отдают 200
 const SPEED = [
   ["YouTube", YT_THUMB],
   ["Telegram Web", "https://telegram.org/img/tl_card_wecandoit.png"],
-  ["Instagram", "https://www.instagram.com/static/images/ico/favicon-192.png/68d99ba29cc8.png"],
 ];
 const SLOW_IMG = 2500;
 
