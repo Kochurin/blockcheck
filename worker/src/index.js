@@ -45,10 +45,12 @@ async function report(req, env, origin) {
   if (SERVICES.filter(s => res[s]).length < MIN_FOREIGN || LOCAL.filter(s => res[s]).length < MIN_LOCAL)
     return json({ error: "bad result" }, origin, 400);
   const cf = req.cf || {};
-  // не чаще раза в час с одного адреса: один человек не может раскрасить карту. Храним только солёный хеш, который нельзя развернуть в IP
+  // не чаще раза в час с одного адреса: один человек не может раскрасить карту. Храним только хеш с секретной солью (wrangler secret put SALT),
+  // записи живут не дольше двух суток. Без секретной соли хеш подбирается перебором, поэтому без неё не работаем
+  if (!env.SALT) return json({ error: "not configured" }, origin, 503);
   const ip = req.headers.get("CF-Connecting-IP") || "";
   const slot = Math.floor(Date.now() / 3600000);
-  const h = await sha(`${env.SALT || "salt"}|${slot}|${ip}`);
+  const h = await sha(`${env.SALT}|${slot}|${ip}`);
   const dup = await env.DB.prepare("INSERT OR IGNORE INTO seen (h, ts) VALUES (?, ?)").bind(h, Date.now()).run();
   if (!dup.meta.changes) return json({ ok: true, counted: false, op: opName(cf.asOrganization),
     rc: cf.country === "RU" ? cf.regionCode || null : null }, origin);

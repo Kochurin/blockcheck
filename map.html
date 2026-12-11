@@ -188,7 +188,7 @@ function ooniBlock(o) {
   const rows = o.operators.map(g => `<tr><td class="n">${cleanOp(g.name)}</td><td class="c">${g.n.toLocaleString("ru-RU")}</td>${svcs.map(s => g.bad[s] == null ? "<td></td>" : cell(g.bad[s])).join("")}</tr>`).join("");
   const when = o.updated ? new Date(o.updated).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
   return `<h2>Автоматические замеры OONI за ${o.days} дней</h2>
-    <p class="hint">${o.total.toLocaleString("ru-RU")} измерений добровольцев <a href="https://ooni.org/" target="_blank" rel="noopener">OONI</a> из России, обновляется каждый час${when ? ", последнее обновление " + when : ""}. Цифра — доля измерений с признаками блокировки. Чаще это домашний интернет, мобильные белые списки сюда почти не попадают</p>
+    <p class="hint">${o.total.toLocaleString("ru-RU")} измерений добровольцев <a href="https://ooni.org/" target="_blank" rel="noopener">OONI</a> из России, обновляется раз в 6 часов${when ? ", последнее обновление " + when : ""}. Цифра — доля измерений с признаками блокировки. Чаще это домашний интернет, мобильные белые списки сюда почти не попадают</p>
     <div class="kpis">${kp}</div>
     <div class="tbl" style="margin-top:12px"><table>${head}${rows}</table></div>`;
 }
