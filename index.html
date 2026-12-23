@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Что у меня заблокировано — проверка YouTube, Instagram, Discord, ChatGPT</title>
+<title>Что у меня заблокировано: проверка сайтов и сервисов</title>
+<link rel="canonical" href="https://kochurin.github.io/blockcheck/">
+<meta property="og:url" content="https://kochurin.github.io/blockcheck/">
 <meta name="description" content="Проверьте за 10 секунд, какие сервисы не открываются в вашей сети: YouTube, Instagram, WhatsApp, Discord, ChatGPT и другие. Проверка идёт из вашего браузера. По желанию обезличенный результат (только состояние сервисов) уходит в сводку блокировок, галочку можно снять">
 <meta property="og:title" content="Что у меня заблокировано">
 <meta property="og:description" content="Проверка за 10 секунд: YouTube, Instagram, WhatsApp, Discord, ChatGPT и другие">
@@ -56,6 +58,11 @@ button:disabled{opacity:.5;cursor:default}
 .share a{color:var(--ink);font-weight:700}
 .note{margin-top:14px;font-size:14px;line-height:1.6;color:var(--muted);max-width:680px}
 .note b{color:var(--ink)}
+.about{margin-top:36px;max-width:680px;font-size:16px;line-height:1.6;color:#444}
+.about h2{margin:28px 0 0;font-size:22px;font-weight:900;line-height:1.25;color:var(--ink)}
+.about p,.about ul{margin:10px 0 0}
+.about ul{padding-left:20px}
+.about a{color:var(--ink)}
 footer{margin-top:36px;padding-top:18px;border-top:2px solid var(--ink);display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--muted)}
 footer b{color:var(--ink)}
 footer a{color:var(--ink)}
@@ -85,6 +92,23 @@ footer a{color:var(--ink)}
   <label class="share"><input type="checkbox" id="share" checked> Анонимно добавить мой результат в <a href="map.html">сводку «Блокировки сейчас»</a></label>
 
   <p class="note"><b>Как это работает.</b> Страница пробует загрузить маленький файл с каждого сервиса. Не ответил за 8 секунд или соединение оборвалось — сервис помечается как недоступный. Отвечает дольше 3 секунд — как медленный. Если галочка выше стоит, в сводку уходит только список «открылось / не открылось», а оператора и регион сервер определяет по подключению. IP-адрес не сохраняется</p>
+
+  <section class="about">
+    <h2>Какие сервисы проверяются</h2>
+    <ul>
+      <li>Видео, музыка и игры: YouTube, Twitch, Netflix, Spotify, Steam</li>
+      <li>Соцсети: TikTok, Instagram, Facebook, X (Twitter), Reddit, Pinterest</li>
+      <li>Мессенджеры и звонки: WhatsApp, Telegram Web, Discord, Viber, Signal, Zoom</li>
+      <li>Нейросети и поиск: ChatGPT, Gemini, Google, Википедия</li>
+      <li>Для сравнения российские сайты: Яндекс, ВКонтакте, Госуслуги, Wildberries, Сбер, Авито</li>
+    </ul>
+    <h2>Как понять, что включены белые списки</h2>
+    <p>Российские сайты открываются, а почти всё остальное нет, причём только на мобильном интернете. Проверьте сначала через Wi-Fi, потом через мобильную сеть и сравните. Что делать дальше, написано в <a href="https://kochurin.github.io/whitelist-guide/">гайде по белым спискам</a></p>
+    <h2>Почему сервис открывается, но работает плохо</h2>
+    <p>Проверка показывает, отвечает ли сервис, но не измеряет скорость видео и качество звонков. YouTube может быть отмечен как доступный, а ролики всё равно будут тормозить. По отдельным сервисам есть <a href="https://kochurin.github.io/whitelist-guide/servisy/">инструкции</a></p>
+    <h2>Почему сервис недоступен, хотя блокировки нет</h2>
+    <p>Так бывает при сбое самого сервиса, плохой связи или если запрос остановил блокировщик рекламы. Повторите проверку и сравните с другой сетью. Что не открывается у других, видно в <a href="map.html">сводке по операторам и регионам</a></p>
+  </section>
 
   <footer>
     <span><b>Сеть есть. Интернет тоже</b></span>
